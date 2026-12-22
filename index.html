@@ -133,7 +133,7 @@
   <main class="wrap">
     <div class="eyebrow">Финансовый инструмент</div>
     <h1>Калькулятор процентов и USDT</h1>
-    <p class="lead">Рассчитайте удержание процентов или сумму к получению за перевод USDT с учётом наценки и комиссии. Все расчёты выполняются локально в браузере.</p>
+    <p class="lead">Рассчитайте удержание процентов или сумму покупки USDT по платежу клиента, а также стоимость перевода с учётом наценки и комиссии. Все расчёты выполняются локально в браузере.</p>
 
     <nav class="section-switch" aria-label="Раздел калькулятора">
       <button class="section-button" data-section="percent" type="button" aria-pressed="true">Проценты</button>
@@ -190,6 +190,10 @@
     <div class="layout" id="usdtLayout" hidden>
       <section class="card" aria-labelledby="usdt-inputs-title">
         <h2 class="card-title" id="usdt-inputs-title">Расчёт обмена USDT</h2>
+        <div class="mode-switch" role="group" aria-label="Направление расчёта USDT">
+          <button class="mode-button" data-usdt-direction="cost-plus-fee" type="button" aria-pressed="true">Сколько взять с клиента</button>
+          <button class="mode-button" data-usdt-direction="received" type="button" aria-pressed="false">Клиент уже оплатил</button>
+        </div>
         <label class="field rate-field" for="usdtRateInput">
           <span>Базовый курс, ₽ / USDT</span>
           <span class="input-wrap"><input id="usdtRateInput" type="text" inputmode="decimal" value="0" autocomplete="off" aria-describedby="usdtRateHint"><span class="unit small" aria-hidden="true">₽ / USDT</span></span>
@@ -200,7 +204,7 @@
           <span class="input-wrap"><input id="usdtMarkupInput" type="text" inputmode="decimal" value="0" autocomplete="off"><span class="unit" aria-hidden="true">%</span></span>
         </label>
         <label class="field" for="usdtAmountInput">
-          <span>Себестоимость основного перевода, ₽</span>
+          <span id="usdtAmountLabel">Себестоимость основного перевода, ₽</span>
           <span class="input-wrap"><input id="usdtAmountInput" type="text" inputmode="decimal" value="0" autocomplete="off" aria-describedby="usdtAmountHint"><span class="unit" aria-hidden="true">₽</span></span>
           <small id="usdtAmountHint">Сколько рублей вы тратите на основную сумму перевода, без сетевой комиссии.</small>
         </label>
@@ -229,10 +233,10 @@
         <div class="line"><span>Наценка</span><strong id="usdtMarkupRate">—</strong></div>
         <div class="line featured"><span>Курс для клиента</span><strong id="usdtFinalRate">—</strong></div>
         <div class="divider"></div>
-        <div class="line"><span>USDT основного перевода</span><strong id="usdtPrincipal">—</strong></div>
+        <div class="line"><span id="usdtPrincipalLabel">USDT основного перевода</span><strong id="usdtPrincipal">—</strong></div>
         <div class="line"><span>Комиссия за перевод</span><strong id="usdtFee">—</strong></div>
-        <div class="line"><span>Общий объём USDT</span><strong id="usdtTotalVolume">—</strong></div>
-        <div class="line"><span>Фактическая себестоимость</span><strong id="usdtBaseCost">—</strong></div>
+        <div class="line"><span id="usdtVolumeLabel">Общий объём USDT</span><strong id="usdtTotalVolume">—</strong></div>
+        <div class="line"><span id="usdtCostLabel">Фактическая себестоимость</span><strong id="usdtBaseCost">—</strong></div>
         <div class="line"><span>Заработок оператора</span><strong class="green" id="usdtProfit">—</strong></div>
         <div class="formula" id="usdtFormula">Укажите базовый курс больше нуля, чтобы рассчитать обмен.</div>
         <div class="actions">
@@ -263,7 +267,7 @@
       <h2 id="explain-title">Почему нельзя просто прибавить процент?</h2>
       <p id="comparison">При нулевой сумме итог также равен нулю. Введите сумму, чтобы увидеть сравнение.</p>
     </section>
-    <footer>Работает локально и без интернета. Рубли округляются до копеек вверх в сумме клиента; себестоимость и заработок показываются до копейки. USDT отображается до 6 знаков после запятой.</footer>
+    <footer>Работает локально и без интернета. Сумма к оплате округляется вверх до копеек, а бюджет покупки по полученному платежу — вниз. USDT отображается до 6 знаков после запятой.</footer>
   </main>
 
   <script>
@@ -455,7 +459,26 @@
       copyResultButton.disabled = false;
     }
 
+    const directionButtons = [...document.querySelectorAll('[data-usdt-direction]')];
+    let usdtDirection = 'cost-plus-fee';
+    const usdtResultCents = data => data.direction === 'received' ? data.baseCostCents : data.clientCents;
+
     function updateUsdtUI() {
+      const received = usdtDirection === 'received';
+      directionButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.usdtDirection === usdtDirection)));
+      document.getElementById('usdtAmountLabel').textContent = received ? 'Получено от клиента, ₽' : 'Себестоимость основного перевода, ₽';
+      document.getElementById('usdtAmountHint').textContent = received
+        ? 'Введите всю поступившую сумму вместе с наценкой.'
+        : 'Сколько рублей вы тратите на основную сумму перевода, без сетевой комиссии.';
+      document.getElementById('usdtPrincipalLabel').textContent = received ? 'Перевести клиенту' : 'USDT основного перевода';
+      document.getElementById('usdtVolumeLabel').textContent = received ? 'Купить всего' : 'Общий объём USDT';
+      document.getElementById('usdtCostLabel').textContent = received ? 'Получено от клиента' : 'Фактическая себестоимость';
+      if (received) {
+        document.getElementById('usdt-result-title').textContent = 'На покупку USDT';
+        document.getElementById('usdtResultSub').textContent = 'Включая комиссию за перевод';
+        document.getElementById('usdtCopyNote').textContent = 'Скопирует сумму покупки в рублях.';
+        return;
+      }
       document.getElementById('usdt-result-title').textContent = 'Клиент отдаёт';
       document.getElementById('usdtResultSub').textContent = 'Сумма округлена вверх до копейки';
       document.getElementById('usdtCopyNote').textContent = 'Скопирует только сумму, которую должен передать клиент.';
@@ -478,11 +501,28 @@
       usdtCopyResultButton.disabled = true;
       if (section === 'usdt') {
         document.getElementById('explain-title').textContent = 'Как считается перевод USDT?';
-        comparison.textContent = 'Введите базовый курс, наценку, себестоимость основного перевода в рублях и комиссию в USDT.';
+        comparison.textContent = usdtDirection === 'received' ? 'Укажите курс, наценку, платёж клиента и комиссию.' : 'Введите базовый курс, наценку, себестоимость основного перевода в рублях и комиссию в USDT.';
       }
     }
 
+    // Сохраняем десятичную точность при делении с округлением вниз.
+    function decimalRatio(value) {
+      const [mantissa, exponent = '0'] = String(value).split('e');
+      const [whole, fraction = ''] = mantissa.split('.');
+      const scale = fraction.length - Number(exponent);
+      return [BigInt(whole + fraction) * 10n ** BigInt(Math.max(0, -scale)), 10n ** BigInt(Math.max(0, scale))];
+    }
+
+    function purchaseFromPayment(clientCents, baseRate, markupPercent) {
+      const [markup, scale] = decimalRatio(markupPercent);
+      const [rate, rateScale] = decimalRatio(baseRate);
+      const budget = BigInt(clientCents) * 100n * scale / (100n * scale + markup);
+      const volume = budget * 10000n * rateScale / rate;
+      return { baseCostCents: Number(budget), totalMicros: Number(volume) };
+    }
+
     function calculateUsdt() {
+      const received = usdtDirection === 'received';
       usdtToast.textContent = '';
       const baseRate = readNumber(usdtRateInput.value, false);
       const markupPercent = readNumber(usdtMarkupInput.value, false);
@@ -500,43 +540,64 @@
       if (!rateValid || !markupValid || !amountValid || !feeValid) {
         setUsdtEmpty(!rateValid ? 'Введите базовый курс больше нуля (₽ за 1 USDT).'
           : !markupValid ? 'Наценка должна быть от 0% до 1000%.'
-          : !amountValid ? 'Укажите корректную себестоимость основного перевода от 0 до 1 трлн ₽.'
+          : !amountValid ? 'Укажите сумму от 0 до 1 трлн ₽.'
           : 'Укажите корректную комиссию в USDT от 0 до 100 млн.');
         return;
       }
 
       const feeMicros = Math.round(feeUsdt * 1e6);
-      const principalCents = Math.round(transferRubles * 100);
-      const principalMicros = Math.round((principalCents / 100 / baseRate) * 1e6 + 1e-8);
-      const totalMicros = principalMicros + feeMicros;
+      const inputCents = Math.round(transferRubles * 100);
       const effectiveRate = baseRate * (1 + markupPercent / 100);
-      const exactClientCents = totalMicros / 1e6 * effectiveRate * 100;
-      const clientCents = Math.ceil(exactClientCents - 1e-9);
-      const baseCostCents = principalCents + Math.round(feeMicros / 1e6 * baseRate * 100);
+      const feeCents = Math.round(feeMicros / 1e6 * baseRate * 100);
+      let principalCents, principalMicros, totalMicros, clientCents, baseCostCents;
+      if (received) {
+        clientCents = inputCents;
+        ({ baseCostCents, totalMicros } = purchaseFromPayment(clientCents, baseRate, markupPercent));
+        principalMicros = totalMicros - feeMicros;
+        principalCents = baseCostCents - feeCents;
+        if (principalMicros <= 0) {
+          setUsdtEmpty('После комиссии не остаётся USDT для перевода. Проверьте сумму и комиссию.');
+          return;
+        }
+      } else {
+        principalCents = inputCents;
+        principalMicros = Math.round((principalCents / 100 / baseRate) * 1e6 + 1e-8);
+        totalMicros = principalMicros + feeMicros;
+        clientCents = Math.ceil(totalMicros / 1e6 * effectiveRate * 100 - 1e-9);
+        baseCostCents = principalCents + feeCents;
+      }
       const profitCents = clientCents - baseCostCents;
       if (![feeMicros, principalCents, principalMicros, totalMicros, clientCents, baseCostCents, profitCents].every(Number.isSafeInteger) ||
           principalMicros < 0 || totalMicros < 0 || clientCents < 0 || clientCents > 1e14 || baseCostCents > 1e14) {
         setUsdtEmpty('Слишком большая сумма при таком курсе. Уменьшите сумму или измените курс.');
         return;
       }
-      usdtResultAmount.textContent = money(clientCents);
+      usdtResultAmount.textContent = money(received ? baseCostCents : clientCents);
       document.getElementById('usdtBaseRate').textContent = formatRate(baseRate) + ' ₽/USDT';
       document.getElementById('usdtMarkupRate').textContent = number.format(markupPercent) + '%';
       document.getElementById('usdtFinalRate').textContent = formatRate(effectiveRate) + ' ₽/USDT';
       document.getElementById('usdtPrincipal').textContent = usdtText(principalMicros);
       document.getElementById('usdtFee').textContent = usdtText(feeMicros);
       document.getElementById('usdtTotalVolume').textContent = usdtText(totalMicros);
-      document.getElementById('usdtBaseCost').textContent = money(baseCostCents);
+      document.getElementById('usdtBaseCost').textContent = money(received ? clientCents : baseCostCents);
       document.getElementById('usdtProfit').textContent = money(profitCents);
-      document.getElementById('usdtFormula').textContent = usdtText(principalMicros) + ' + ' + usdtText(feeMicros) + ' = ' + usdtText(totalMicros) +
+      document.getElementById('usdtFormula').textContent = received
+        ? money(clientCents) + ' ÷ (1 + ' + number.format(markupPercent) + '%) ≈ ' + money(baseCostCents) +
+          '. К переводу ' + usdtText(totalMicros) + ' − ' + usdtText(feeMicros) + ' = ' + usdtText(principalMicros)
+        : usdtText(principalMicros) + ' + ' + usdtText(feeMicros) + ' = ' + usdtText(totalMicros) +
         '; ' + usdtText(totalMicros) + ' × ' + formatRate(effectiveRate) + ' ₽/USDT = ' + money(clientCents) + ' (округление вверх до копейки)';
-      if (section === 'usdt') {
+      if (section === 'usdt' && received) {
+        document.getElementById('explain-title').textContent = 'Сколько потратить на покупку USDT?';
+        comparison.textContent = 'Делим платёж клиента на коэффициент наценки и округляем вниз до копеек. На ' +
+          money(baseCostCents) + ' по базовому курсу можно купить ' + usdtText(totalMicros) +
+          ' с округлением вниз до шестого знака. Из этого объёма вычитаем комиссию один раз.';
+      } else if (section === 'usdt') {
         document.getElementById('explain-title').textContent = 'Как считается перевод USDT?';
         comparison.textContent = 'Основной перевод: ' + money(principalCents) + ' ÷ ' + formatRate(baseRate) + ' ₽/USDT = ' + usdtText(principalMicros) +
           '. С комиссией общий объём — ' + usdtText(totalMicros) + '. Клиент передаёт ' + money(clientCents) +
           ', фактическая себестоимость — ' + money(baseCostCents) + ', заработок оператора — ' + money(profitCents) + '.';
       }
-      currentUsdt = { mode: 'usdt', direction: 'cost-plus-fee', baseRate, markupPercent, transferRublesCents: principalCents,
+      currentUsdt = { mode: 'usdt', direction: usdtDirection, baseRate, markupPercent, transferRublesCents: principalCents,
         feeMicros, principalMicros, totalMicros, clientCents, baseCostCents, profitCents, effectiveRate };
       usdtCopyButton.disabled = false;
       usdtCopyResultButton.disabled = false;
@@ -559,7 +620,7 @@
     function normalizeHistoryEntry(entry) {
       if (!entry || typeof entry !== 'object') return null;
       if (entry.mode === 'usdt') {
-        if (entry.direction === 'cost-plus-fee') {
+        if (entry.direction === 'cost-plus-fee' || entry.direction === 'received') {
           const fields = [entry.transferRublesCents, entry.feeMicros, entry.principalMicros, entry.totalMicros,
             entry.clientCents, entry.baseCostCents, entry.profitCents];
           if (!fields.every(value => Number.isSafeInteger(value) && value >= 0) ||
@@ -625,6 +686,10 @@
     function sameCalculation(a, b) {
       if (!a || !b || a.mode !== b.mode) return false;
       if (a.mode === 'usdt') {
+        if (a.direction === 'received' || b.direction === 'received') {
+          return a.direction === b.direction && a.baseRate === b.baseRate && a.markupPercent === b.markupPercent &&
+            a.clientCents === b.clientCents && a.feeMicros === b.feeMicros;
+        }
         if (a.direction === 'cost-plus-fee' || b.direction === 'cost-plus-fee') {
           return a.direction === b.direction && a.baseRate === b.baseRate && a.markupPercent === b.markupPercent &&
             a.transferRublesCents === b.transferRublesCents && a.feeMicros === b.feeMicros;
@@ -642,7 +707,7 @@
 
     function hasHistoryAmount(data) {
       return data && (data.mode === 'usdt'
-        ? data.direction === 'cost-plus-fee' ? data.transferRublesCents || data.feeMicros : data.inputRubCents || data.inputUsdtMicros
+        ? data.direction === 'received' ? data.clientCents : data.direction === 'cost-plus-fee' ? data.transferRublesCents || data.feeMicros : data.inputRubCents || data.inputUsdtMicros
         : data.inputCents);
     }
 
@@ -689,13 +754,14 @@
       for (const entry of historyEntries) {
         const isUsdt = entry.mode === 'usdt';
         const deduct = entry.mode === 'deduct';
-        const newUsdt = isUsdt && entry.direction === 'cost-plus-fee';
+        const received = isUsdt && entry.direction === 'received';
+        const newUsdt = received || (isUsdt && entry.direction === 'cost-plus-fee');
         const usdtBuy = isUsdt && entry.direction === 'rub-to-usdt';
         const copyValue = isUsdt
-          ? newUsdt ? onlyNumber(entry.clientCents) : usdtBuy ? onlyUsdtNumber(entry.usdtMicros) : onlyNumber(entry.rubCents)
+          ? newUsdt ? onlyNumber(usdtResultCents(entry)) : usdtBuy ? onlyUsdtNumber(entry.usdtMicros) : onlyNumber(entry.rubCents)
           : onlyNumber(deduct ? entry.netCents : entry.grossCents);
         const resultText = isUsdt
-          ? newUsdt ? money(entry.clientCents) : usdtBuy ? usdtText(entry.usdtMicros) : money(entry.rubCents)
+          ? newUsdt ? money(usdtResultCents(entry)) : usdtBuy ? usdtText(entry.usdtMicros) : money(entry.rubCents)
           : money(deduct ? entry.netCents : entry.grossCents);
         const item = document.createElement('article');
         item.className = 'history-item';
@@ -704,7 +770,7 @@
         const meta = document.createElement('div');
         meta.className = 'history-meta';
         meta.textContent = dateFormatter.format(new Date(entry.createdAt)) +
-          (isUsdt ? (newUsdt ? ' · USDT · Основной перевод + комиссия' : usdtBuy ? ' · USDT · Отдают ₽ → USDT · старая запись' : ' · USDT · USDT → ₽ · старая запись')
+          (isUsdt ? (received ? ' · USDT · На покупку' : newUsdt ? ' · USDT · Основной перевод + комиссия' : usdtBuy ? ' · USDT · Отдают ₽ → USDT · старая запись' : ' · USDT · USDT → ₽ · старая запись')
             : deduct ? ' · Вычет процента · Остаток' : ' · Обратный процент · К выставлению');
         const total = document.createElement('div');
         total.className = 'history-total';
@@ -713,7 +779,9 @@
         extras.className = 'history-extras';
         extras.textContent = isUsdt
           ? newUsdt ? 'Курс: ' + formatRate(entry.baseRate) + ' → ' + formatRate(entry.effectiveRate) +
-            ' ₽/USDT · Наценка: ' + number.format(entry.markupPercent) + '% · Основной перевод: ' + money(entry.transferRublesCents) +
+            ' ₽/USDT · Наценка: ' + number.format(entry.markupPercent) + '%' +
+            (received ? ' · Получено: ' + money(entry.clientCents) + ' · Купить: ' + usdtText(entry.totalMicros) +
+              ' · Перевести: ' + usdtText(entry.principalMicros) : ' · Основной перевод: ' + money(entry.transferRublesCents)) +
             ' · Комиссия: ' + usdtText(entry.feeMicros) + ' · Себестоимость: ' + money(entry.baseCostCents) +
             ' · Заработок: ' + money(entry.profitCents)
           : 'Курс: ' + formatRate(entry.baseRate) + ' → ' + formatRate(entry.effectiveRate) +
@@ -737,7 +805,8 @@
             section = 'usdt';
             usdtRateInput.value = String(entry.baseRate).replace('.', ',');
             usdtMarkupInput.value = String(entry.markupPercent).replace('.', ',');
-            usdtAmountInput.value = onlyNumber(entry.transferRublesCents);
+            usdtDirection = entry.direction;
+            usdtAmountInput.value = onlyNumber(received ? entry.clientCents : entry.transferRublesCents);
             usdtFeeInput.value = onlyUsdtNumber(entry.feeMicros);
           } else {
             section = 'percent';
@@ -809,6 +878,15 @@
       section = button.dataset.section;
       updateSectionUI();
     }));
+    directionButtons.forEach(button => button.addEventListener('click', () => {
+      if (usdtDirection === button.dataset.usdtDirection) return;
+      rememberCurrentNow();
+      usdtDirection = button.dataset.usdtDirection;
+      usdtAmountInput.value = '';
+      updateUsdtUI();
+      calculateUsdt();
+      usdtAmountInput.focus();
+    }));
     usdtChips.forEach(chip => chip.addEventListener('click', () => {
       usdtMarkupInput.value = chip.dataset.usdtMarkup;
       onUsdtEdit();
@@ -828,7 +906,7 @@
     });
     usdtCopyResultButton.addEventListener('click', async () => {
       if (!currentUsdt) return;
-      const result = onlyNumber(currentUsdt.clientCents);
+      const result = onlyNumber(usdtResultCents(currentUsdt));
       rememberCurrentNow();
       const ok = await copyText(result);
       usdtToast.textContent = ok ? 'Скопировано только число: ' + result : 'Не удалось скопировать сумму автоматически.';
@@ -837,7 +915,7 @@
     usdtCopyButton.addEventListener('click', async () => {
       if (!currentUsdt) return;
       const t = [
-        'Калькулятор: обмен USDT',
+        currentUsdt.direction === 'received' ? 'На покупку USDT: ' + money(currentUsdt.baseCostCents) : 'Калькулятор: обмен USDT',
         'Базовый курс: ' + formatRate(currentUsdt.baseRate) + ' ₽/USDT',
         'Моя наценка: ' + number.format(currentUsdt.markupPercent) + '%',
         'Курс для клиента: ' + formatRate(currentUsdt.effectiveRate) + ' ₽/USDT',
@@ -846,7 +924,7 @@
         'Общий объём USDT: ' + usdtText(currentUsdt.totalMicros),
         'Себестоимость основного перевода: ' + money(currentUsdt.transferRublesCents),
         'Фактическая себестоимость: ' + money(currentUsdt.baseCostCents),
-        'Клиент отдаёт: ' + money(currentUsdt.clientCents),
+        (currentUsdt.direction === 'received' ? 'Получено от клиента: ' : 'Клиент отдаёт: ') + money(currentUsdt.clientCents),
         'Заработок оператора: ' + money(currentUsdt.profitCents)
       ].join('\n');
       rememberCurrentNow();
